@@ -1,0 +1,63 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PIDFILE="$DIR/rikka_proxy.pid"
+LOGFILE="$DIR/rikka_proxy.log"
+
+is_running() {
+  [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+start() {
+  if is_running; then
+    echo "already running: pid $(cat "$PIDFILE")"
+    exit 0
+  fi
+  nohup "$DIR/rikka_proxy.py" >>"$LOGFILE" 2>&1 &
+  echo $! > "$PIDFILE"
+  echo "started: pid $(cat "$PIDFILE")"
+  echo "log: $LOGFILE"
+}
+
+stop() {
+  if ! [[ -f "$PIDFILE" ]]; then
+    echo "not running (no pidfile)"
+    exit 0
+  fi
+  PID="$(cat "$PIDFILE")"
+  if kill -0 "$PID" 2>/dev/null; then
+    kill "$PID"
+    sleep 0.3 || true
+    kill -0 "$PID" 2>/dev/null && kill -9 "$PID" 2>/dev/null || true
+    echo "stopped: $PID"
+  else
+    echo "not running (stale pidfile: $PID)"
+  fi
+  rm -f "$PIDFILE"
+}
+
+status() {
+  if is_running; then
+    echo "running: pid $(cat "$PIDFILE")"
+  else
+    echo "stopped"
+    exit 1
+  fi
+}
+
+logs() {
+  tail -n 200 -f "$LOGFILE"
+}
+
+case "${1:-start}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) status ;;
+  logs) logs ;;
+  *)
+    echo "usage: $0 {start|stop|restart|status|logs}"
+    exit 2
+    ;;
+esac
